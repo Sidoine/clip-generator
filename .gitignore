@@ -8,9 +8,7 @@ __pycache__/
 *.py[cod]
 *.tsbuildinfo
 *.log
-.env
-.env.*
-!.env.example
+data/config.json
 
 # Local user projects, audio, images, renders, exports and backups
 data/projects/**
@@ -29,6 +27,3 @@ workflows/wan22_scene_test.json
 workflows/cyril_whisper_*.json
 workflows/krea2-reference-int8-template.json
 workflows/krea2-reference-template.json
-
-# One-off production scripts contain machine-specific paths/project data
-scripts/

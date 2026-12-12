@@ -3,25 +3,35 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": { "node": "^20.19.0 || >=22.12.0" },
   "scripts": {
     "dev": "concurrently -k \"npm:dev:api\" \"npm:dev:web\"",
-    "dev:api": "uvicorn api.main:app --reload --host 127.0.0.1 --port 8101",
+    "dev:api": "tsx watch api/server.ts",
     "dev:web": "vite --host 127.0.0.1",
-    "build": "tsc -b && vite build",
+    "start": "tsx api/server.ts",
+    "build": "tsc -b && tsc -p tsconfig.api.json --noEmit && vite build",
     "test": "vitest run"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
     "concurrently": "latest",
+    "express": "^5.3.0",
     "lucide-react": "latest",
+    "multer": "^2.5.0",
     "react": "latest",
     "react-dom": "latest",
+    "tsx": "^4.23.15",
     "vite": "latest"
   },
   "devDependencies": {
-    "typescript": "latest",
-    "vitest": "latest",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^26.6.12",
     "@types/react": "latest",
-    "@types/react-dom": "latest"
+    "@types/react-dom": "latest",
+    "@types/supertest": "^7.2.1",
+    "supertest": "^7.3.2",
+    "typescript": "latest",
+    "vitest": "latest"
   }
 }

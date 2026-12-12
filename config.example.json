@@ -1,0 +1,8 @@
+{
+  "comfyui_url": "http://127.0.0.1:8188",
+  "comfy_cli_path": "",
+  "ffmpeg_path": "",
+  "whisper_model": "small",
+  "whisper_device": "cuda",
+  "image_provider": "krea2"
+}

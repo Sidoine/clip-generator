@@ -2,10 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   AudioLines, Clapperboard, Film, FolderOpen, Music2, Plus, RefreshCw,
-  Upload, UserRound, WandSparkles, Download, Trash2, Bot,
+  Upload, UserRound, WandSparkles, Download, Trash2, Bot, Settings, CheckCircle2, AlertTriangle,
 } from 'lucide-react';
 import './style.css';
 import './video.css';
+import './setup.css';
 import { formatTime as fmt } from './time';
 
 type Scene = {
@@ -83,6 +84,7 @@ const tabRoutes: Record<string, string> = Object.fromEntries(Object.entries(rout
 
 function readAppRoute(pathname: string) {
   const parts = pathname.split('/').filter(Boolean);
+  if (parts[0] === 'settings') return { page: 'settings', projectId: '', tab: 'settings' };
   if (parts[0] !== 'projects') return { page: '', projectId: '', tab: '' };
   if (!parts[1]) return { page: 'projects', projectId: '', tab: 'projects' };
   let projectId = parts[1];
@@ -91,6 +93,7 @@ function readAppRoute(pathname: string) {
 }
 
 function appRoutePath(projectId: string | undefined, tab: string) {
+  if (tab === 'settings') return '/settings';
   if (tab === 'projects' || !projectId) return '/projects';
   return `/projects/${encodeURIComponent(projectId)}/${tabRoutes[tab] || 'plans'}`;
 }
@@ -128,6 +131,12 @@ function App() {
   const [startingReferences, setStartingReferences] = useState(false);
   const [startingCodexTask, setStartingCodexTask] = useState(false);
   const [imageProvider, setImageProvider] = useState<'krea2' | 'imagegen'>('krea2');
+  const [appConfig, setAppConfig] = useState<any>({ comfyui_url:'http://127.0.0.1:8188', comfy_cli_path:'', ffmpeg_path:'', whisper_model:'small', whisper_device:'cuda', image_provider:'krea2' });
+  const [diagnostics, setDiagnostics] = useState<any>(null);
+  const [checkingSetup, setCheckingSetup] = useState(false);
+  const [repairingSetup, setRepairingSetup] = useState(false);
+  const [savingAppConfig, setSavingAppConfig] = useState(false);
+  const [setupState, setSetupState] = useState<any>(null);
   const [lyricsDraft, setLyricsDraft] = useState('');
   const [musicStyleDraft, setMusicStyleDraft] = useState('');
   const [musicBpmDraft, setMusicBpmDraft] = useState('120');
@@ -163,7 +172,8 @@ function App() {
       const selected = rows.find(row => row.id === savedId) || rows[0] || null;
       setP(selected);
       setDirty(false);
-      const selectedTab = route.page === 'projects' ? 'projects'
+      const selectedTab = route.page === 'settings' ? 'settings'
+        : route.page === 'projects' ? 'projects'
         : selected && route.projectId === selected.id && route.tab ? route.tab
         : selected ? initialProjectTab(selected) : 'projects';
       navigateTab(selectedTab, selected?.id, true);
@@ -180,6 +190,7 @@ function App() {
 
   useEffect(() => {
     void load();
+    fetch(`${api}/config`).then(response => response.json()).then((value:any) => { setAppConfig(value); setImageProvider(value.image_provider === 'imagegen' ? 'imagegen' : 'krea2'); }).catch(() => undefined);
     fetch(`${api}/comfy/status`)
       .then(response => response.json())
       .then(setComfy)
@@ -194,6 +205,7 @@ function App() {
         setTab('projects');
         return;
       }
+      if (route.page === 'settings') { setTab('settings'); return; }
       if (!route.projectId) {
         const selected = p || projects[0];
         if (!selected) { setTab('projects'); return; }
@@ -971,7 +983,63 @@ function App() {
     } finally { setExportingVideo(false); }
   }
 
-  const showProjects = tab === 'projects' || !p;
+  async function checkSetup() {
+    setCheckingSetup(true);
+    try {
+      const response = await fetch(`${api}/setup/diagnostics`, { method:'POST' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || 'Vérification impossible');
+      setDiagnostics(result); setAppConfig(result.config || appConfig);
+      if (result.config?.image_provider) setImageProvider(result.config.image_provider);
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Vérification impossible'); }
+    finally { setCheckingSetup(false); }
+  }
+
+  async function saveAppConfig() {
+    setSavingAppConfig(true);
+    try {
+      const response = await fetch(`${api}/config`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(appConfig) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || 'Enregistrement impossible');
+      setAppConfig(result); setImageProvider(result.image_provider); setMessage('Configuration enregistrée');
+      await checkSetup();
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Enregistrement impossible'); }
+    finally { setSavingAppConfig(false); }
+  }
+
+  async function saveDefaultImageProvider(provider:'krea2'|'imagegen') {
+    setImageProvider(provider); setAppConfig((current:any) => ({...current,image_provider:provider}));
+    try {
+      const response = await fetch(`${api}/config`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...appConfig,image_provider:provider}) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || 'Enregistrement impossible');
+      setAppConfig(result);
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Enregistrement du moteur par défaut impossible'); }
+  }
+
+  async function repairSetup() {
+    setRepairingSetup(true); setSetupState({status:'running',steps:[],progress:0});
+    try {
+      const response = await fetch(`${api}/setup/repair`, {method:'POST'}), result = await response.json();
+      if (!response.ok) throw new Error(result.detail || 'Réparation impossible');
+      const poll = window.setInterval(async () => {
+        try {
+          const status = await fetch(`${api}/setup/repair/status`).then(r => r.json());
+          setSetupState(status);
+          if (['complete','partial','error'].includes(status.status)) {
+            window.clearInterval(poll); setRepairingSetup(false);
+            if (status.diagnostics) { setDiagnostics(status.diagnostics); setAppConfig(status.diagnostics.config || appConfig); }
+            if (status.error) setMessage(status.error);
+            else setMessage(status.status === 'complete' ? 'Configuration réparée' : 'Réparation terminée · consultez les vérifications');
+          }
+        } catch { window.clearInterval(poll); setRepairingSetup(false); }
+      }, 2000);
+    } catch (error) { setRepairingSetup(false); setSetupState({status:'error',error:error instanceof Error ? error.message : String(error)}); }
+  }
+
+  useEffect(() => { if (tab === 'settings') void checkSetup(); }, [tab]);
+
+  const showProjects = tab === 'projects' || (!p && tab !== 'settings');
   const timelineDuration = Math.max(p?.duration || 0, ...(p?.scenes || []).map(scene => scene.end), 1);
   const verticalTimelineHeight = timelineDuration * pixelsPerSecond;
   const visiblePlans = groupPlans(p?.scenes || []);
@@ -990,27 +1058,50 @@ function App() {
       <div className="rail-label">ESPACE</div>
       <button className={`rail-item ${tab !== 'projects' ? 'active' : ''}`} onClick={() => navigateTab('transcript')}><Clapperboard/> Studio</button>
       <button className={`rail-item ${tab === 'projects' ? 'active' : ''}`} onClick={() => navigateTab('projects', undefined)}><FolderOpen/> Projets</button>
+      <div className="rail-bottom"><button className={`rail-item ${tab === 'settings' ? 'active' : ''}`} aria-label="Configuration" title="Configuration" onClick={() => navigateTab('settings')}><Settings/> Configuration</button></div>
     </aside>
 
     <main>
       <header>
         <div>
           <div className="eyebrow">STUDIO DE PRODUCTION</div>
-          <h1>{showProjects ? 'Vos projets' : p?.title}</h1>
-          {!showProjects && p?.description && <p className="project-theme" title={p.description}>{p.description}</p>}
+          <h1>{tab === 'settings' ? 'Configuration' : showProjects ? 'Vos projets' : p?.title}</h1>
+          {tab !== 'settings' && !showProjects && p?.description && <p className="project-theme" title={p.description}>{p.description}</p>}
         </div>
         <div className="header-actions">
           <span className={`connection ${comfy?.connected ? 'online' : ''}`}><i/>{comfy?.connected ? 'ComfyUI connecté' : 'ComfyUI hors ligne'}</span>
-          <select className="project-select" aria-label="Projet actif" value={p?.id || ''} onChange={event => void selectProject(event.target.value)} disabled={busy || projects.length === 0}>
+          {tab !== 'settings' && <select className="project-select" aria-label="Projet actif" value={p?.id || ''} onChange={event => void selectProject(event.target.value)} disabled={busy || projects.length === 0}>
             {!p && <option value="">Sélectionner un projet</option>}
             {projects.map(project => <option key={project.id} value={project.id}>{project.title}</option>)}
-          </select>
-          <button className="icon-btn" aria-label="Actualiser les projets" onClick={() => void refresh()} disabled={busy}><RefreshCw size={17}/></button>
-          {!showProjects && <button className="primary" onClick={() => void openCreateModal()} disabled={busy}><Plus size={16}/> Nouveau projet</button>}
+          </select>}
+          {tab !== 'settings' && <button className="icon-btn" aria-label="Actualiser les projets" onClick={() => void refresh()} disabled={busy}><RefreshCw size={17}/></button>}
+          {tab !== 'settings' && !showProjects && <button className="primary" onClick={() => void openCreateModal()} disabled={busy}><Plus size={16}/> Nouveau projet</button>}
         </div>
       </header>
 
-      {showProjects ? <section className="projects-page">
+      {tab === 'settings' ? <section className="setup-page">
+        <div className="settings-heading"><div className="settings-icon"><Settings size={19}/></div><div><h2>Vérifier et réparer l’installation</h2><p>Frameforge cherche ComfyUI, ses modèles et FFmpeg sur cet ordinateur.</p></div></div>
+        <div className="settings-card setup-config-card">
+          <div className="setup-grid">
+            <label className="create-field">Adresse ComfyUI<input value={appConfig.comfyui_url || ''} onChange={event => setAppConfig({...appConfig,comfyui_url:event.target.value})} placeholder="http://127.0.0.1:8188"/></label>
+            <label className="create-field">Chemin Comfy CLI <small>Laissez vide pour la découverte automatique.</small><input value={appConfig.comfy_cli_path || ''} onChange={event => setAppConfig({...appConfig,comfy_cli_path:event.target.value})} placeholder="Découvert automatiquement"/></label>
+            <label className="create-field">Chemin FFmpeg <small>Laissez vide pour utiliser PATH ou la découverte automatique.</small><input value={appConfig.ffmpeg_path || ''} onChange={event => setAppConfig({...appConfig,ffmpeg_path:event.target.value})} placeholder="Découvert automatiquement"/></label>
+            <label className="create-field">Moteur d’image par défaut<select value={appConfig.image_provider || imageProvider} onChange={event => setAppConfig({...appConfig,image_provider:event.target.value})}><option value="krea2">Krea2 · ComfyUI local</option><option value="imagegen">ImageGen · Codex</option></select><small>Valeur proposée par défaut pour les images de référence et les premières frames.</small></label>
+            <label className="create-field">Whisper dans ComfyUI<select value={appConfig.whisper_model || 'small'} onChange={event => setAppConfig({...appConfig,whisper_model:event.target.value})}><option value="tiny">tiny · plus rapide</option><option value="base">base</option><option value="small">small · recommandé</option><option value="medium">medium · plus précis</option><option value="large-v3">large-v3 · très précis</option></select></label>
+            <label className="create-field">Appareil Whisper<select value={appConfig.whisper_device || 'cuda'} onChange={event => setAppConfig({...appConfig,whisper_device:event.target.value})}><option value="cuda">NVIDIA CUDA</option><option value="cpu">CPU</option></select></label>
+          </div>
+          <div className="settings-actions"><button className="outline" onClick={() => void checkSetup()} disabled={checkingSetup || repairingSetup}><RefreshCw size={15}/>{checkingSetup ? 'Vérification…' : 'Vérifier maintenant'}</button><button className="primary" onClick={() => void saveAppConfig()} disabled={savingAppConfig || repairingSetup}>{savingAppConfig ? 'Enregistrement…' : 'Enregistrer la configuration'}</button></div>
+        </div>
+        <div className="settings-card setup-diagnostics-card">
+          <div className="settings-card-title"><b>Diagnostic de cette machine</b><span>{checkingSetup ? 'Analyse en cours…' : diagnostics ? diagnostics.ready ? 'Tout est prêt' : 'Des éléments sont à corriger' : 'En attente de vérification'}</span></div>
+          {diagnostics?.checks?.length ? <div className="setup-check-list">{diagnostics.checks.map((check:any)=><div className={`setup-check ${check.ok?'ok':'missing'}`} key={check.id}><span>{check.ok?<CheckCircle2 size={16}/>:<AlertTriangle size={16}/>}</span><div><b>{check.label}</b><small>{check.detail}</small></div></div>)}</div> : <p className="settings-note">Lancez une vérification pour voir quels outils, modèles et nœuds ComfyUI sont disponibles.</p>}
+          {diagnostics?.missing_models?.length > 0 && <p className="setup-download-note">Les téléchargements manquants représentent environ {(diagnostics.total_download_bytes / 1_000_000_000).toFixed(1)} Go. Ils seront enregistrés dans le ComfyUI découvert.</p>}
+          {setupState?.status === 'running' && <div className="setup-progress" role="status" aria-live="polite"><b>Réparation en cours…</b><div>{(setupState.steps || []).map((step:string)=><small key={step}>{step}</small>)}</div></div>}
+          {setupState?.error && <p className="setup-error" role="alert">{setupState.error}</p>}
+          <div className="settings-actions"><button className="primary" onClick={() => void repairSetup()} disabled={repairingSetup || checkingSetup || !diagnostics || diagnostics.ready}>{repairingSetup ? 'Réparation en cours…' : 'Réparer les problèmes détectés'}</button></div>
+          <p className="settings-note">La réparation installe FFmpeg avec WinGet et télécharge uniquement les modèles absents. ComfyUI fournit son propre environnement Python; Frameforge lui-même n’en a pas besoin.</p>
+        </div>
+      </section> : showProjects || !p ? <section className="projects-page">
         <div className="projects-heading">
           <div><h2>Projets vidéo</h2><p>Chaque projet garde sa piste audio, ses personnages, sa transcription et son storyboard.</p></div>
           <button className="primary" onClick={() => void openCreateModal()} disabled={busy}><Plus size={16}/> Créer un projet</button>
@@ -1058,7 +1149,7 @@ function App() {
             <div className="plans-config-content">
               <div className="settings-card"><label className="create-field" htmlFor="graphic-style">Style graphique<textarea id="graphic-style" rows={5} maxLength={2000} value={graphicStyle} onChange={event => setGraphicStyle(event.target.value)} placeholder="Ex. illustration 3D de conte, couleurs turquoise et corail, lumière douce, formes stylisées…"/><small>Décrit l’apparence commune des images du storyboard. Le prompt de chaque plan continue à décrire son contenu. {graphicStyle.length}/2000</small></label>
                 <div className="settings-actions"><button className="outline" onClick={() => void saveGraphicStyle()} disabled={savingStyle || startingReferences || startingCodexTask}>{savingStyle ? 'Enregistrement…' : 'Enregistrer le style'}</button></div>
-                <div className="reference-generator-controls"><label className="provider-picker">MOTEUR D’IMAGE<select value={imageProvider} onChange={event => setImageProvider(event.target.value as 'krea2' | 'imagegen')} disabled={startingReferences || startingCodexTask}><option value="krea2">Krea2 · ComfyUI local</option><option value="imagegen">ImageGen · Codex</option></select></label></div>
+                <div className="reference-generator-controls"><label className="provider-picker">MOTEUR D’IMAGE<select value={imageProvider} onChange={event => void saveDefaultImageProvider(event.target.value as 'krea2' | 'imagegen')} disabled={startingReferences || startingCodexTask}><option value="krea2">Krea2 · ComfyUI local</option><option value="imagegen">ImageGen · Codex</option></select></label></div>
                 <p className="settings-note">Choisissez Krea2 pour générer directement dans ComfyUI, ou ImageGen pour copier dans le presse-papiers l’appel au skill du dépôt. Collez cet appel dans Codex pour générer les images et les associer au storyboard.</p>
                 <p className="settings-note">Utilise le modèle Krea2 local installé dans ComfyUI. Une image 16:9 est générée pour le premier segment de chaque plan; les tâches peuvent prendre plusieurs minutes selon la taille du storyboard.</p>
                 {!characterReferencesReady && <p className="settings-note reference-required" role="status">Avant de créer les images de début, ajoutez une image de référence à chaque personnage dans l’encart Personnages{missingCharacterReferences.length ? ` · à compléter : ${missingCharacterReferences.join(', ')}` : ''}.</p>}
