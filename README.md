@@ -1,31 +1,30 @@
 # Frameforge
 
-Frameforge is a local music-video planning and production studio. It combines a React and TypeScript interface with a TypeScript/Node.js backend to organize lyrics, timed transcripts, characters, storyboard scenes, ComfyUI generations, and FFmpeg exports.
+Frameforge is a local studio for turning a song into a storyboarded music video. The interface is React and TypeScript; the API is Node.js and TypeScript. Project data stays on this computer unless you choose an external image-generation tool.
 
-The app is designed to work with locally installed models and workflows. It does not include model weights or user project media. Local project files are ignored by Git by default.
+## What it does
 
-## Features
-
-- Manage multiple projects with URL-addressable project tabs.
-- Store project title, theme, lyrics, music direction, character references, and audio locally.
-- Align timestamped transcript words with editable scene cuts.
-- Keep opening-image and motion/camera prompts separate for each scene.
-- Submit image, audio, and video workflows to a local ComfyUI instance, track jobs, and preview generated media.
-- Continue a scene from the previous scene's opening image when configured.
-- Export a project as MP4 with FFmpeg using the source song as its soundtrack.
-- Copy scoped requests for the included `song-to-music-video` Codex skill to the clipboard.
+- Keeps multiple projects, each with its own title, theme, lyrics, music settings, audio, characters, references, transcript, and video plans.
+- Provides a lyrics step, followed by local song generation through ACE-Step 1.5 in ComfyUI.
+- Analyzes audio and creates word-level timestamps through a compatible Whisper custom node in ComfyUI.
+- Lets you align lyrics and cuts, edit plan names and prompts, and associate start-frame images with plans.
+- Checks that character reference images exist before generating plan images or video.
+- Generates images with Krea2 in ComfyUI. The ImageGen option copies a request for the repository skill to the clipboard so Codex can perform that step.
+- Generates video with MiniMax H3 in ComfyUI. Plans are limited to 15 seconds per generated clip; longer plans are continued from the preceding clip automatically. You can also choose per plan to start from the previous plan's final frame.
+- Tracks ComfyUI jobs, shows generated previews, and exports the complete song and video sequence to MP4 with FFmpeg.
+- Includes a `song-to-music-video` skill with the project workflow and generation requirements.
 
 ## Requirements
 
-- Windows 10/11
+- Windows 10 or 11
 - Node.js 20.19+ or 22.12+
-- No system Python installation. ComfyUI uses its own bundled Python environment for custom nodes.
-- FFmpeg with `ffprobe` for media probing and MP4 export
-- ComfyUI for local model generation and transcription
+- ComfyUI for local transcription and model generation
+- Comfy CLI for model downloads and workflow submission
+- FFmpeg and ffprobe for media probing, video continuation, and MP4 export
 
-The workflows in `workflows/` are examples for compatible local ComfyUI installations. The Configuration screen checks for the model weights used by Frameforge and can download missing weights through Comfy CLI. Custom-node availability is checked as well; installing third-party node packs may require a separate ComfyUI setup step. Supported options depend on the workflow and local installation.
+Frameforge itself does not need a system Python installation. ComfyUI custom nodes run in the Python environment managed by your ComfyUI installation. Frameforge does not install ComfyUI or custom-node packs. The setup check reports missing required nodes; install those packs in ComfyUI and restart it if the check reports any.
 
-## Start on Windows
+## Start the app
 
 ```powershell
 cd C:\path\to\clip-generator
@@ -33,29 +32,47 @@ npm install
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal (normally `http://127.0.0.1:5173`). The API uses `http://127.0.0.1:8101`. The app can be used for project and storyboard editing without ComfyUI; model-backed actions require ComfyUI and the matching local models/nodes.
+Open the Vite address shown in the terminal (normally `http://127.0.0.1:5173`). The TypeScript API listens on `http://127.0.0.1:8101`.
 
-On first launch, use **Configuration** at the bottom of the left sidebar to discover ComfyUI, check model availability, and repair missing dependencies. Settings are saved in `data/config.json`; `config.example.json` documents the available fields. The app can also discover Comfy CLI through ComfyUI Desktop's configuration. Model downloads and FFmpeg installation start only when you choose **Repair**.
+## First-time setup
 
-The default image provider (Krea2 or ImageGen), ComfyUI URL, Whisper settings, and optional executable paths are configurable from this screen. The project does not install or manage ComfyUI's Python runtime.
+1. Start ComfyUI.
+2. Open **Configuration** from the bottom of Frameforge's left sidebar.
+3. Choose **Vérifier maintenant**. Frameforge searches common local ComfyUI addresses, finds Comfy CLI through ComfyUI Desktop when possible, checks FFmpeg and ffprobe, and checks the models and custom nodes used by its workflows.
+4. Choose **Réparer les problèmes détectés** to install FFmpeg through WinGet on Windows and download missing model files through Comfy CLI. The page shows the estimated missing model download size before repair. It does not install ComfyUI or custom-node packs.
+5. Choose the default image provider: Krea2 in ComfyUI or ImageGen through Codex.
 
-## Local data and privacy
+Settings are stored in `data/config.json`, created on first API startup. `config.example.json` shows its fields. ComfyUI URL, Comfy CLI and FFmpeg paths, Whisper model/device, and the default image provider can also be edited in the Configuration screen. The installed ComfyUI environment is used through its CLI; Frameforge does not launch a system Python interpreter.
 
-Projects and generated media are stored under `data/projects/`. Exports and temporary files are stored under `exports/` and `tmp/`. These folders are excluded from Git so songs, reference images, transcripts, generated video, and other personal project material are not published accidentally. Back them up separately if needed.
+## Typical project workflow
 
-## Direct project links
+1. Create a project and describe its theme.
+2. Write or generate lyrics in **Paroles**.
+3. Create the song in **Chanson** with ACE-Step 1.5, or import an audio file.
+4. Add a reference image for every character in **Personnages** before generating plan images or videos.
+5. In **Plans**, analyze and align the timed lyrics, edit cuts and plan prompts, then generate the starting images.
+6. In **Vidéo**, generate or regenerate plan videos and export the complete project to MP4.
 
-The project list is `/projects`. Project tabs use `/projects/<project-id>/<tab>`, with `project`, `lyrics`, `song`, `plans`, and `video` as tab names. Browser back/forward navigation and page reload preserve the selected route.
+The app's Codex buttons copy skill requests to the clipboard; they do not start a Codex task automatically. Paste the copied request into Codex. ImageGen also runs through Codex, not through the local ComfyUI server.
 
-## Tests and build
+## Project links and local data
+
+- Project list: `/projects`
+- Project pages: `/projects/<project-id>/<tab>`
+- Tabs: `project`, `lyrics`, `song`, `plans`, and `video`
+- Setup: `/settings`
+
+Projects and media live in `data/projects/`; exports and temporary files live in `exports/` and `tmp/`. These folders and `data/config.json` are ignored by Git so local audio, references, generated video, and machine paths are not published. Back up these folders separately.
+
+## Checks
 
 ```powershell
 npm test
 npm run build
 ```
 
-These checks cover the application code. They do not verify the quality of locally generated media or guarantee a particular model workflow will run on every ComfyUI installation.
+The tests cover API project operations; the build checks the TypeScript API and frontend. They do not prove that a particular ComfyUI custom-node pack, model, prompt, or generated media will work on another machine. The setup screen checks this machine's configured ComfyUI and local dependencies.
 
 ## License
 
-This project is distributed under the GNU General Public License, version 3 only. See [`LICENSE`](LICENSE).
+GNU GPL version 3 only (`GPL-3.0-only`). See [`LICENSE`](LICENSE).
