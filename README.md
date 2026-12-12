@@ -10,7 +10,7 @@ Frameforge is a local studio for turning a song into a storyboarded music video.
 - Lets you align lyrics and cuts, edit plan names and prompts, and associate start-frame images with plans.
 - Checks that character reference images exist before generating plan images or video.
 - Generates images with Krea2 in ComfyUI. The ImageGen option copies a request for the repository skill to the clipboard so Codex can perform that step.
-- Generates video with MiniMax H3 in ComfyUI. Plans are limited to 15 seconds per generated clip; longer plans are continued from the preceding clip automatically. You can also choose per plan to start from the previous plan's final frame.
+- Generates exactly one video clip per plan with MiniMax H3 in ComfyUI. Each plan is limited to 15 seconds; longer passages must be split into separate storyboard plans. A per-plan option can chain a plan to the previous one by sharing the previous clip's final frame with the next clip's opening frame.
 - Tracks ComfyUI jobs, shows generated previews, and exports the complete song and video sequence to MP4 with FFmpeg.
 - Includes a `song-to-music-video` skill with the project workflow and generation requirements.
 
@@ -20,7 +20,7 @@ Frameforge is a local studio for turning a song into a storyboarded music video.
 - Node.js 20.19+ or 22.12+
 - ComfyUI for local transcription and model generation
 - Comfy CLI for model downloads and workflow submission
-- FFmpeg and ffprobe for media probing, video continuation, and MP4 export
+- FFmpeg and ffprobe for media probing, extracting a plan's final frame when chaining, and MP4 export
 
 Frameforge itself does not need a system Python installation. ComfyUI custom nodes run in the Python environment managed by your ComfyUI installation. Frameforge does not install ComfyUI or custom-node packs. The setup check reports missing required nodes; install those packs in ComfyUI and restart it if the check reports any.
 
