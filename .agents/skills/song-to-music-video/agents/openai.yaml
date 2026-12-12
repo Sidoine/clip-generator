@@ -1,0 +1,4 @@
+interface:
+  display_name: "Song to Music Video"
+  short_description: "Create lyric-aligned videos with ComfyUI and FFmpeg"
+  default_prompt: "Use $song-to-music-video to create a lyric-aligned video for the selected song in this project."

@@ -1,0 +1,30 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.py[cod]
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+
+# Local user projects, audio, images, renders, exports and backups
+data/projects/**
+!data/projects/.gitkeep
+data/backups/
+exports/
+tmp/
+
+# Local experiments and temporary render files
+temp-transcript-start.json
+test-render-frame.png
+moss_*.json
+qwen_image_reference_template.json
+wan22_5b_template.json
+workflows/wan22_scene_test.json
+workflows/cyril_whisper_*.json
+workflows/krea2-reference-int8-template.json
+workflows/krea2-reference-template.json
+
+# One-off production scripts contain machine-specific paths/project data
+scripts/
